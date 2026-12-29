@@ -102,6 +102,31 @@ async def subscription_call(
     return response.json()
 
 
+async def terms_call(action: str, user_id: int):
+    if http is None:
+        raise RuntimeError("Database client is not initialized")
+    response = await http.post(
+        f"{SUPABASE_URL}/rest/v1/rpc/channel_bot_terms_api",
+        headers={"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {SUPABASE_ANON_KEY}", "Content-Type": "application/json"},
+        json={"p_secret": SUPABASE_BOT_SECRET, "p_action": action, "p_user_id": user_id},
+        timeout=10,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def subscription_terms_text() -> str:
+    return (
+        "Условия подписки на пересылку\\n\\n"
+        f"• Стоимость: {SUBSCRIPTION_STARS} ⭐ за 30 дней.\\n"
+        "• Подписка автоматически продлевается каждые 30 дней с оплатой в Telegram Stars.\\n"
+        f"• Лимит: до {SUBSCRIPTION_DAILY_LIMIT} пересланных сообщений в сутки.\\n"
+        "• Автопродление можно отключить в Панели; оплаченный период сохранится до даты окончания.\\n"
+        "• Работа зависит от доступности Telegram, прав бота и ограничений исходных каналов; защищённые публикации могут не пересылаться.\\n"
+        "• По вопросам оплаты и возврата напишите /paysupport. Запросы рассматривает владелец сервиса."
+    )
+
+
 def make_subscription_payload(user_id: int) -> str:
     issued = str(int(time.time()))
     base = f"sub1:{user_id}:{issued}"
@@ -302,6 +327,21 @@ async def handle_private_message(message):
         await message.reply_text(f"Твой Telegram ID: {user_id}")
         return
 
+    if command == "/terms":
+        await message.reply_text(subscription_terms_text())
+        return
+
+    if command == "/paysupport":
+        if CONFIG_OWNER_ID > 0:
+            sender = message.from_user
+            who = f"@{sender.username}" if sender and sender.username else str(user_id)
+            await bot.send_message(
+                chat_id=CONFIG_OWNER_ID,
+                text=f"Запрос по оплате Telegram Stars\\nПользователь: {who}\\nTelegram ID: {user_id}\\nОтветьте пользователю в Telegram."
+            )
+        await message.reply_text("Запрос по оплате передан владельцу сервиса. Приложите ID платежа, если он есть.")
+        return
+
     if command == "/claim":
         if len(parts) != 2 or parts[1] != BOOTSTRAP_CODE:
             await message.reply_text("Неверный код привязки.")
@@ -318,9 +358,28 @@ async def handle_private_message(message):
         await message.reply_text("Доступ заблокирован. Обратитесь к владельцу бота.")
         return
 
+    if command == "/agree":
+        if access.get("owner_granted"):
+            await message.reply_text("Для вашего аккаунта подписка не требуется.")
+            return
+        accepted = await terms_call("accept", user_id)
+        if not accepted.get("ok"):
+            await message.reply_text("Не удалось сохранить согласие с условиями. Попробуйте ещё раз.")
+            return
+        invoice_url = await create_subscription_invoice(user_id)
+        await message.reply_text(
+            f"Условия приняты. Подписка: {SUBSCRIPTION_STARS} ⭐ за 30 дней, до {SUBSCRIPTION_DAILY_LIMIT} пересылок в сутки.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Оплатить ⭐", url=invoice_url)]])
+        )
+        return
+
     if command == "/subscribe":
         if access.get("owner_granted"):
             await message.reply_text("Для вашего аккаунта подписка не требуется — доступ выдан владельцем.")
+            return
+        terms = await terms_call("get", user_id)
+        if not terms.get("accepted"):
+            await message.reply_text("Перед оплатой ознакомьтесь с условиями: /terms. Затем отправьте /agree.")
             return
         if access.get("can_forward"):
             if access.get("subscription_cancelled") and access.get("last_payment_charge_id"):
@@ -344,12 +403,16 @@ async def handle_private_message(message):
         elif access.get("owner_granted"):
             await message.reply_text("Открой «Панель» в меню бота.")
         else:
-            invoice_url = await create_subscription_invoice(user_id)
-            await message.reply_text(
-                f"Для запуска пересылки нужна подписка.\n\n"
-                f"{SUBSCRIPTION_STARS} ⭐ за 30 дней · до {SUBSCRIPTION_DAILY_LIMIT} пересылок в сутки.",
-                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Оформить подписку ⭐", url=invoice_url)]])
-            )
+            terms = await terms_call("get", user_id)
+            if not terms.get("accepted"):
+                await message.reply_text("Для запуска пересылки нужна подписка. Сначала ознакомьтесь с условиями командой /terms, затем отправьте /agree.")
+            else:
+                invoice_url = await create_subscription_invoice(user_id)
+                await message.reply_text(
+                    f"Для запуска пересылки нужна подписка.\n\n"
+                    f"{SUBSCRIPTION_STARS} ⭐ за 30 дней · до {SUBSCRIPTION_DAILY_LIMIT} пересылок в сутки.",
+                    reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Оформить подписку ⭐", url=invoice_url)]])
+                )
         return
 
     if not access.get("can_forward") and command not in ("/help", "/id", "/addsource"):
@@ -362,7 +425,8 @@ async def handle_private_message(message):
         await message.reply_text(
             "Управляй пересылкой через панель приложения в меню бота.\n\n"
             "Я пересылаю публикации нативной пересылкой Telegram, не копируя их.\n"
-            "Бот должен быть администратором в исходных каналах и иметь право публикации в канале назначения."
+            "Бот должен быть администратором в исходных каналах и иметь право публикации в канале назначения.\\n"
+            "Условия оплаты: /terms · Поддержка платежей: /paysupport."
         )
         return
 
@@ -479,6 +543,7 @@ async def api_config(request: Request):
         "daily_limit": access.get("daily_limit"),
         "daily_used": access.get("daily_used", 0),
         "stars_price": SUBSCRIPTION_STARS,
+        "terms_accepted": bool((await terms_call("get", user_id)).get("accepted")),
     }
     if not access.get("can_forward"):
         return {"ok": True, "routes": [], "subscription": subscription}
@@ -512,6 +577,20 @@ async def api_config(request: Request):
     return {"ok": True, "routes": routes, "subscription": subscription}
 
 
+@app.post("/api/subscription/accept-terms")
+async def api_subscription_accept_terms(request: Request):
+    user_id = await miniapp_user(request)
+    access = await subscription_call("access", user_id=user_id)
+    if not access.get("ok"):
+        raise HTTPException(status_code=403, detail="Доступ заблокирован.")
+    if access.get("owner_granted"):
+        return {"ok": True, "accepted": True}
+    result = await terms_call("accept", user_id)
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail="Не удалось сохранить согласие с условиями.")
+    return {"ok": True, "accepted": True}
+
+
 @app.post("/api/subscription/invoice")
 async def api_subscription_invoice(request: Request):
     user_id = await miniapp_user(request)
@@ -520,6 +599,9 @@ async def api_subscription_invoice(request: Request):
         raise HTTPException(status_code=403, detail="Доступ заблокирован.")
     if access.get("owner_granted"):
         raise HTTPException(status_code=400, detail="Подписка для вашего аккаунта не требуется.")
+    terms = await terms_call("get", user_id)
+    if not terms.get("accepted"):
+        raise HTTPException(status_code=400, detail="Сначала прочитайте и примите условия подписки.")
     if access.get("can_forward"):
         raise HTTPException(status_code=409, detail="Подписка уже активна. Используйте возобновление автопродления, если оно было отключено.")
     invoice_url = await create_subscription_invoice(user_id)
