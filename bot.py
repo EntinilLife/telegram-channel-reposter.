@@ -322,6 +322,14 @@ async def handle_private_message(message):
         if access.get("owner_granted"):
             await message.reply_text("Для вашего аккаунта подписка не требуется — доступ выдан владельцем.")
             return
+        if access.get("can_forward"):
+            if access.get("subscription_cancelled") and access.get("last_payment_charge_id"):
+                await cancel_star_subscription(user_id, access["last_payment_charge_id"], is_canceled=False)
+                await subscription_call("mark_cancelled", user_id=user_id, invoice_payload="false")
+                await message.reply_text("Автопродление снова включено. Подписка уже активна.")
+            else:
+                await message.reply_text("Подписка уже активна. Новое списание не требуется.")
+            return
         invoice_url = await create_subscription_invoice(user_id)
         await message.reply_text(
             f"Подписка на 30 дней — {SUBSCRIPTION_STARS} ⭐\n"
@@ -512,6 +520,8 @@ async def api_subscription_invoice(request: Request):
         raise HTTPException(status_code=403, detail="Доступ заблокирован.")
     if access.get("owner_granted"):
         raise HTTPException(status_code=400, detail="Подписка для вашего аккаунта не требуется.")
+    if access.get("can_forward"):
+        raise HTTPException(status_code=409, detail="Подписка уже активна. Используйте возобновление автопродления, если оно было отключено.")
     invoice_url = await create_subscription_invoice(user_id)
     return {"ok": True, "invoice_url": invoice_url, "stars": SUBSCRIPTION_STARS}
 
@@ -715,7 +725,12 @@ async def api_manage_user_subscription(target_id: int, request: Request):
             raise HTTPException(status_code=404, detail="Пользователь не найден.")
         charge_id = target.get("last_payment_charge_id")
         if charge_id and target.get("subscription_until"):
-            await cancel_star_subscription(target_id, charge_id)
+            try:
+                expiry = datetime.fromisoformat(str(target["subscription_until"]).replace("Z", "+00:00"))
+            except ValueError:
+                expiry = datetime.now(timezone.utc)
+            if expiry > datetime.now(timezone.utc):
+                await cancel_star_subscription(target_id, charge_id)
     result = await subscription_call(
         "extend_subscription" if action == "extend" else "revoke_subscription",
         user_id=user_id,
