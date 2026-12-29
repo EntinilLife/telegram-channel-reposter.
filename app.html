@@ -217,7 +217,7 @@ card.append(fieldLabel('Каналы-источники'));if(route.sources.leng
 const sourceWrap=el('div','inline');const sourceInput=el('input');sourceInput.placeholder='@источник или ID закрытого канала';sourceInput.autocomplete='off';const sourceBtn=el('button','secondary','Добавить');sourceBtn.onclick=async()=>{if(!sourceInput.value.trim())return status('Укажите канал-источник.','error');sourceBtn.disabled=true;try{await api('/api/routes/'+route.id+'/sources','POST',{channel:sourceInput.value.trim()});status('Источник добавлен в связку.','success');await load()}catch(e){status(e.message,'error')}finally{sourceBtn.disabled=false}};sourceWrap.append(sourceInput,sourceBtn);card.append(sourceWrap);card.append(el('div','hint','Как добавить закрытый канал: 1) добавьте бота администратором в канал; 2) перешлите любую публикацию из канала боту в личные сообщения — он автоматически покажет ID; 3) скопируйте ID сюда и нажмите «Добавить».'));$('routes').append(card)}
 }catch(e){status(e.message,'error');$('routes').innerHTML='<div class="empty">Не удалось загрузить настройки</div>'}}
 $('createRoute').onclick=async()=>{const b=$('createRoute');b.disabled=true;try{await api('/api/routes','POST',{name:$('routeName').value.trim()});$('routeName').value='';status('Связка создана. Теперь выберите назначение и источники.','success');await load()}catch(e){status(e.message,'error')}finally{b.disabled=false}};
-$('check').onclick=async()=>{if(!initData)return status('Откройте приложение через Telegram.','error');const b=$('check');b.disabled=true;try{const d=await api('/api/check');$('checks').innerHTML='';if(!d.checks.length)$('checks').append(el('div','empty','Добавьте каналы, чтобы проверить доступ'));for(const c of d.checks){const row=el('div','checkrow');row.append(el('span','dot'+(c.ok?'':' bad')),el('div','',c.route+' · '+c.title+' · '+c.role+' — '+c.detail));$('checks').append(row)}status('Проверка завершена.','success')}catch(e){status(e.message,'error')}finally{b.disabled=false}};
+$('check').onclick=async()=>{if(!initData)return status('Откройте приложение через Telegram.','error');const b=$('check');b.disabled=true;try{const d=await api('/api/check');$('checks').innerHTML='';if(!d.checks.length)$('checks').append(el('div','empty','Добавьте каналы, чтобы проверить доступ'));for(const c of d.checks){const row=el('div','checkrow'+(c.ok?' checkrow-online':' checkrow-offline'));row.append(el('span','dot'+(c.ok?' dot-online':' bad')),el('div','',c.route+' · '+c.title+' · '+c.role+' — '+c.detail));$('checks').append(row)}status('Проверка завершена.','success')}catch(e){status(e.message,'error')}finally{b.disabled=false}};
 let usersExpanded=true;function applyUserSearch(){const q=$('userSearch').value.trim();for(const row of $('usersList').children){if(row.dataset.userId)row.style.display=!q||row.dataset.userId.includes(q)?'flex':'none'}}$('usersToggle').onclick=()=>{usersExpanded=!usersExpanded;$('usersList').style.display=usersExpanded?'block':'none';$('usersToggle').textContent=usersExpanded?'Свернуть':'Развернуть'};$('userSearch').oninput=applyUserSearch;async function loadUsers(){try{const d=await api('/api/users');$('usersCard').style.display='block';$('adminNav').style.display='block';$('usersList').innerHTML='';if(!d.users.length)$('usersList').append(el('div','empty','Пока нет пользователей'));for(const u of d.users){const row=el('div','channel');row.dataset.userId=String(u.user_id);row.style.flexWrap='wrap';const info=el('div','chinfo');const active=!!(u.subscription_until&&Date.parse(u.subscription_until)>Date.now());const detail=(active?'Подписка до '+new Date(u.subscription_until).toLocaleDateString('ru-RU'):'Подписка не активна')+' · сегодня '+(u.daily_used||0)+'/50';const stats='Всего переслано: '+(u.total_forwarded||0)+' · активных дней: '+(u.active_days||0)+' · маршрутов: '+(u.routes_count||0)+' · источников: '+(u.sources_count||0)+' · оплат: '+(u.payment_count||0)+' ('+(u.stars_paid||0)+' ⭐)';info.append(el('div','chname','ID: '+u.user_id),el('div','chid',detail),el('div','chid',stats));row.append(info);const days=el('input');days.type='number';days.min='1';days.max='3650';days.value='30';days.placeholder='Дней';days.style.width='82px';const extend=el('button','secondary','Добавить дни');extend.onclick=async()=>{const n=Number(days.value);if(!Number.isInteger(n)||n<1||n>3650)return status('Укажите от 1 до 3650 дней.','error');extend.disabled=true;try{await api('/api/users/'+u.user_id+'/subscription','PATCH',{action:'extend',days:n});await loadUsers();status('Пользователю '+u.user_id+' добавлено '+n+' дн.','success')}catch(e){status(e.message,'error')}finally{extend.disabled=false}};const revoke=el('button','danger','Отключить');revoke.onclick=async()=>{if(!confirm('Отключить подписку пользователя '+u.user_id+'?'))return;try{await api('/api/users/'+u.user_id+'/subscription','PATCH',{action:'revoke'});await loadUsers();status('Подписка отключена.','success')}catch(e){status(e.message,'error')}};row.append(days,extend,revoke);const toggle=el('button','secondary',u.status==='active'?'Заблокировать':'Разблокировать');toggle.onclick=async()=>{toggle.disabled=true;try{await api('/api/users/'+u.user_id,'PATCH',{status:u.status==='active'?'blocked':'active'});await loadUsers();status('Доступ пользователя обновлён.','success')}catch(e){status(e.message,'error')}finally{toggle.disabled=false}};row.append(toggle);const del=el('button','danger','Удалить');del.onclick=async()=>{if(!confirm('Удалить пользователя '+u.user_id+' и все его маршруты?'))return;try{await api('/api/users/'+u.user_id,'DELETE');await loadUsers();status('Пользователь удалён.','success')}catch(e){status(e.message,'error')}};row.append(del);$('usersList').append(row)}applyUserSearch();$('usersList').style.display=usersExpanded?'block':'none';$('usersToggle').textContent=usersExpanded?'Свернуть':'Развернуть'}catch(e){$('usersCard').style.display='none';$('adminNav').style.display='none';if(e.message&&e.message!=='Управлять пользователями может только владелец бота.')status('Не удалось загрузить админ-панель: '+e.message,'error')}}
 $('checkWebhook').onclick=async()=>{const b=$('checkWebhook'),out=$('webhookResult');b.disabled=true;out.textContent='Проверяем webhook…';out.className='checkrow';try{const d=await api('/api/telegram-status');const good=d.url_configured&&d.url_matches_service;const items=[good?'Webhook зарегистрирован и адрес совпадает':'Webhook не настроен или адрес не совпадает','Ожидают обработки: '+(d.pending_update_count??0)];if(d.last_error_message)items.push('Последняя ошибка: '+d.last_error_message);if(d.last_error_date)items.push('Время ошибки: '+d.last_error_date);if(d.allowed_updates?.length)items.push('Типы обновлений: '+d.allowed_updates.join(', '));out.textContent=items.join(' · ');out.className='checkrow';out.prepend(el('span','dot'+(good&&!d.last_error_message?'':' bad')));status(good?'Проверка webhook завершена.':'Обнаружена проблема с webhook.',''+(good?'success':'error'))}catch(e){out.textContent='Не удалось проверить: '+e.message;out.className='checkrow';status(e.message,'error')}finally{b.disabled=false}};
 $('addUser').onclick=async()=>{const b=$('addUser');const value=$('newUserId').value.trim();if(!/^\d+$/.test(value)||Number(value)<=0)return status('Введите корректный Telegram ID.','error');b.disabled=true;try{await api('/api/users','POST',{user_id:Number(value)});$('newUserId').value='';await loadUsers();status('Пользователь добавлен. Он может открыть бота и настроить свой аккаунт.','success')}catch(e){status(e.message,'error')}finally{b.disabled=false}};
@@ -261,4 +261,44 @@ button:disabled{
 @media(prefers-reduced-motion:reduce){
   button{transition:none!important}
   button:active:not(:disabled){transform:none}
+}
+
+
+/* Green online indicators for account and bot permission checks */
+.topstatus{
+  background:#153b29!important;
+  color:#8ce5ad!important;
+  border:1px solid #286743!important;
+  box-shadow:0 0 0 1px #1e57351c,0 0 14px #2dbb6a18!important;
+}
+.topstatus::first-letter{color:#65df91}
+#tgStatus.pill.good{
+  background:#153b29!important;
+  color:#8ce5ad!important;
+  border-color:#286743!important;
+}
+.checkrow-online{
+  color:#b9e8c8!important;
+  background:linear-gradient(90deg,#10291c,#101010 75%)!important;
+  border:1px solid #24583a!important;
+  border-radius:10px!important;
+  padding:11px 12px!important;
+  margin:7px 0!important;
+}
+.checkrow-online .dot,
+.dot-online{
+  background:#45d477!important;
+  box-shadow:0 0 0 4px #45d47720,0 0 10px #45d47755!important;
+}
+.checkrow-offline{
+  color:#c8c8c8!important;
+  background:#171717!important;
+  border:1px solid #454545!important;
+  border-radius:10px!important;
+  padding:11px 12px!important;
+  margin:7px 0!important;
+}
+@media(prefers-reduced-motion:no-preference){
+  .topstatus::first-letter{animation:onlinePulse 2.2s ease-in-out infinite}
+  @keyframes onlinePulse{0%,100%{opacity:1}50%{opacity:.55}}
 }
