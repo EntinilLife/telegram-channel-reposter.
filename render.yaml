@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: telegram-channel-reposter
+    runtime: python
+    plan: free
+    region: frankfurt
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn bot:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        generateValue: true
+      - key: SOURCE_CHANNEL_IDS
+        sync: false
+      - key: DESTINATION_CHANNEL_ID
+        sync: false
+      - key: PUBLIC_BASE_URL
+        value: https://telegram-channel-reposter.onrender.com
