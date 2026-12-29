@@ -136,12 +136,12 @@ async def create_subscription_invoice(user_id: int) -> str:
     )
 
 
-async def cancel_star_subscription(user_id: int, charge_id: str):
+async def cancel_star_subscription(user_id: int, charge_id: str, is_canceled: bool = True):
     if http is None:
         raise RuntimeError("Telegram API client is not initialized")
     response = await http.post(
         f"https://api.telegram.org/bot{TOKEN}/editUserStarSubscription",
-        json={"user_id": user_id, "telegram_payment_charge_id": charge_id, "is_canceled": True},
+        json={"user_id": user_id, "telegram_payment_charge_id": charge_id, "is_canceled": is_canceled},
         timeout=15,
     )
     response.raise_for_status()
@@ -527,6 +527,22 @@ async def api_subscription_cancel(request: Request):
         raise HTTPException(status_code=400, detail="Активное автопродление не найдено.")
     await cancel_star_subscription(user_id, charge_id)
     await subscription_call("mark_cancelled", user_id=user_id)
+    return {"ok": True}
+
+
+@app.post("/api/subscription/resume")
+async def api_subscription_resume(request: Request):
+    user_id = await miniapp_user(request)
+    access = await subscription_call("access", user_id=user_id)
+    if not access.get("ok") or access.get("owner_granted") or not access.get("can_forward"):
+        raise HTTPException(status_code=403, detail="Нет активной платной подписки.")
+    if not access.get("subscription_cancelled"):
+        raise HTTPException(status_code=400, detail="Автопродление уже включено.")
+    charge_id = access.get("last_payment_charge_id")
+    if not charge_id:
+        raise HTTPException(status_code=400, detail="Не найдена подписка для возобновления.")
+    await cancel_star_subscription(user_id, charge_id, is_canceled=False)
+    await subscription_call("mark_cancelled", user_id=user_id, invoice_payload="false")
     return {"ok": True}
 
 
