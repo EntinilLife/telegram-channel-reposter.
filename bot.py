@@ -652,10 +652,11 @@ async def api_add_user(request: Request):
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="Укажите числовой Telegram ID.")
     result = await db_call("add_user", user_id=user_id, channel_id=target_id)
-    if result.get("ok"):
-        await subscription_call("grant_user", user_id=user_id, invoice_payload=str(target_id))
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "Не удалось добавить пользователя."))
+    granted = await subscription_call("grant_user", user_id=user_id, invoice_payload=str(target_id))
+    if not granted.get("ok"):
+        raise HTTPException(status_code=400, detail=granted.get("error", "Не удалось выдать бесплатный доступ."))
     return {"ok": True, "user_id": target_id, "status": "active"}
 
 
@@ -691,6 +692,14 @@ async def api_manage_user_subscription(target_id: int, request: Request):
     action = str(body.get("action", ""))
     if action not in ("extend", "revoke"):
         raise HTTPException(status_code=400, detail="Недопустимое действие.")
+    if action == "revoke":
+        users = await subscription_call("list_users", user_id=user_id)
+        target = next((item for item in users.get("users", []) if int(item.get("user_id", 0)) == target_id), None)
+        if not target:
+            raise HTTPException(status_code=404, detail="Пользователь не найден.")
+        charge_id = target.get("last_payment_charge_id")
+        if charge_id and target.get("subscription_until"):
+            await cancel_star_subscription(target_id, charge_id)
     result = await subscription_call(
         "extend_subscription" if action == "extend" else "revoke_subscription",
         user_id=user_id,
@@ -698,11 +707,6 @@ async def api_manage_user_subscription(target_id: int, request: Request):
     )
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "Не удалось изменить подписку."))
-    if action == "revoke" and result.get("last_payment_charge_id"):
-        try:
-            await cancel_star_subscription(target_id, result["last_payment_charge_id"])
-        except Exception:
-            log.exception("Could not cancel recurring Stars payment for user %s", target_id)
     return {"ok": True}
 
 
@@ -799,13 +803,13 @@ async def telegram_webhook(
             else:
                 for matched in matches:
                     route_owner_id = int(matched.get("owner_user_id") or 0)
-                    quota = await subscription_call("consume_forward", user_id=route_owner_id)
-                    if not quota.get("ok") or not quota.get("allowed"):
-                        log.info("Forward skipped: user=%s reason=%s", route_owner_id, quota.get("reason", quota.get("error")))
-                        continue
                     destination = matched.get("destination_channel_id")
                     if not destination:
                         log.warning("Route %s has no destination; source channel %s skipped", matched.get("id"), post.chat.id)
+                        continue
+                    quota = await subscription_call("consume_forward", user_id=route_owner_id)
+                    if not quota.get("ok") or not quota.get("allowed"):
+                        log.info("Forward skipped: user=%s reason=%s", route_owner_id, quota.get("reason", quota.get("error")))
                         continue
                     try:
                         destination_chat = await bot.get_chat(int(destination))
