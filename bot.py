@@ -208,10 +208,27 @@ async def handle_private_message(message):
         )
         return
 
-    if command in ("/addsource", "/removesource", "/setdestination"):
+    if command == "/addsource":
+        source_id = parse_channel_id(message, parts)
+        if source_id is not None:
+            await message.reply_text(
+                f"ID закрытого канала: {source_id}\n\n"
+                "Добавьте бота администратором этого канала, затем откройте Панель, "
+                "выберите нужную связку и вставьте этот ID в поле источника."
+            )
+        else:
+            await message.reply_text(
+                "Чтобы узнать ID закрытого канала:\n"
+                "1. Перешлите любую публикацию из него мне в личные сообщения.\n"
+                "2. Ответьте на пересланное сообщение командой /addsource.\n"
+                "3. Вставьте полученный ID в поле источника в Панели.\n\n"
+                "Бот должен быть добавлен администратором в закрытый канал."
+            )
+        return
+
+    if command in ("/removesource", "/setdestination"):
         await message.reply_text(
-            "Настройка отдельных связок теперь находится в панели приложения. "
-            "Открой меню бота → «Панель» и создай связку каналов."
+            "Настройка отдельных связок находится в Панели. Открой меню бота → «Панель»."
         )
         return
 
