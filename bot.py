@@ -538,33 +538,38 @@ async def telegram_webhook(
             settings = await db_call("forward_config")
             if not settings.get("ok"):
                 raise RuntimeError("Could not read channel routes")
-            matched = None
-            for route in settings.get("routes") or []:
-                source_ids = {int(item) for item in route.get("source_channel_ids") or []}
-                if post.chat.id in source_ids:
-                    matched = route
-                    break
-            if matched is None:
+            matches = [
+                route for route in settings.get("routes") or []
+                if post.chat.id in {int(item) for item in route.get("source_channel_ids") or []}
+            ]
+            if not matches:
                 log.info("No forwarding route configured for source channel %s", post.chat.id)
             else:
-                destination = matched.get("destination_channel_id")
-                if not destination:
-                    log.warning("Route %s has no destination; source channel %s skipped", matched.get("id"), post.chat.id)
-                else:
-                    destination_chat = await bot.get_chat(int(destination))
-                    log.info(
-                        "Forward attempt: source=%s message=%s destination=%s destination_title=%r",
-                        post.chat.id, post.message_id, destination, destination_chat.title,
-                    )
-                    await bot.forward_message(
-                        chat_id=int(destination),
-                        from_chat_id=post.chat.id,
-                        message_id=post.message_id,
-                    )
-                    log.info(
-                        "Native forward completed: route=%s source=%s destination=%s message=%s",
-                        matched.get("id"), post.chat.id, destination, post.message_id,
-                    )
+                for matched in matches:
+                    destination = matched.get("destination_channel_id")
+                    if not destination:
+                        log.warning("Route %s has no destination; source channel %s skipped", matched.get("id"), post.chat.id)
+                        continue
+                    try:
+                        destination_chat = await bot.get_chat(int(destination))
+                        log.info(
+                            "Forward attempt: source=%s message=%s destination=%s destination_title=%r",
+                            post.chat.id, post.message_id, destination, destination_chat.title,
+                        )
+                        await bot.forward_message(
+                            chat_id=int(destination),
+                            from_chat_id=post.chat.id,
+                            message_id=post.message_id,
+                        )
+                        log.info(
+                            "Native forward completed: route=%s source=%s destination=%s message=%s",
+                            matched.get("id"), post.chat.id, destination, post.message_id,
+                        )
+                    except TelegramError as exc:
+                        log.exception(
+                            "Telegram rejected forwarding to destination=%s for source=%s message=%s: %s",
+                            destination, post.chat.id, post.message_id, exc,
+                        )
         except TelegramError as exc:
             # Telegram retries webhook deliveries after non-2xx responses.
             # Telegram API BadRequest errors are permanent for this update, so acknowledge
