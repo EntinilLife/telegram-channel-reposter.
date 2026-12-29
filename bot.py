@@ -9,8 +9,8 @@ from urllib.parse import parse_qsl
 
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import HTMLResponse
-from telegram import Bot, MenuButtonWebApp, Update, WebAppInfo
+from fastapi.responses import HTMLResponse, RedirectResponse
+from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonWebApp, Update, WebAppInfo
 from telegram.constants import ChatType
 from telegram.error import TelegramError
 
@@ -267,6 +267,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Telegram Channel Native Reposter", lifespan=lifespan)
+
+
+@app.get("/", include_in_schema=False)
+async def home():
+    return RedirectResponse(url="/app")
 
 
 @app.get("/app", response_class=HTMLResponse)
