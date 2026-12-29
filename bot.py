@@ -176,19 +176,6 @@ async def handle_private_message(message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
         return
-    if command == "/start":
-        await message.reply_text("Нажимай «Панель» и подключай свои каналы.")
-        return
-
-    if command == "/help":
-        await message.reply_text(
-            "Управляй пересылкой через панель приложения в меню бота.\n\n"
-            "Я пересылаю публикации нативной пересылкой Telegram, не копируя их.\n"
-            "Для первого запуска закрепи управление командой /claim КОД.\n"
-            "Бот должен быть администратором в исходных каналах и иметь право публикации в канале назначения."
-        )
-        return
-
     if command == "/id":
         await message.reply_text(f"Твой Telegram ID: {user_id}")
         return
@@ -207,6 +194,18 @@ async def handle_private_message(message):
     access = await db_call("access", user_id=user_id)
     if not access.get("ok"):
         await message.reply_text("Доступ пока не выдан. Отправьте владельцу бота свой Telegram ID: /id")
+        return
+
+    if command == "/start":
+        await message.reply_text("Нажимай «Панель» и подключай свои каналы.")
+        return
+
+    if command == "/help":
+        await message.reply_text(
+            "Управляй пересылкой через панель приложения в меню бота.\n\n"
+            "Я пересылаю публикации нативной пересылкой Telegram, не копируя их.\n"
+            "Бот должен быть администратором в исходных каналах и иметь право публикации в канале назначения."
+        )
         return
 
     if command in ("/addsource", "/removesource", "/setdestination"):
