@@ -499,7 +499,7 @@ async def lifespan(app: FastAPI):
     await bot.set_webhook(
         url=webhook_url,
         secret_token=WEBHOOK_SECRET,
-        allowed_updates=["message", "channel_post", "pre_checkout_query"],
+        allowed_updates=["message", "channel_post", "pre_checkout_query", "subscription"],
         drop_pending_updates=False,
     )
     try:
@@ -880,7 +880,24 @@ async def telegram_webhook(
     if x_telegram_bot_api_secret_token != WEBHOOK_SECRET:
         raise HTTPException(status_code=403, detail="Invalid webhook secret")
 
-    update = Update.de_json(await request.json(), bot)
+    raw_update = await request.json()
+    subscription_update = raw_update.get("subscription")
+    if subscription_update:
+        subscription_user = subscription_update.get("user") or {}
+        subscription_user_id = int(subscription_user.get("id") or 0)
+        payload_user_id = parse_subscription_payload(subscription_update.get("invoice_payload", ""))
+        state = str(subscription_update.get("state", ""))
+        if subscription_user_id and payload_user_id == subscription_user_id:
+            if state == "canceled":
+                await subscription_call("mark_cancelled", user_id=subscription_user_id)
+                await bot.send_message(subscription_user_id, "Автопродление подписки отключено. Доступ сохранится до конца оплаченного периода.")
+            elif state == "active":
+                await subscription_call("mark_cancelled", user_id=subscription_user_id, invoice_payload="false")
+                await bot.send_message(subscription_user_id, "Автопродление подписки снова включено.")
+            elif state == "failed":
+                await bot.send_message(subscription_user_id, "Не удалось автоматически продлить подписку. Проверьте баланс Telegram Stars; доступ сохранится до даты окончания текущего периода.")
+        return {"ok": True}
+    update = Update.de_json(raw_update, bot)
     if update.pre_checkout_query:
         query = update.pre_checkout_query
         payload_user_id = parse_subscription_payload(query.invoice_payload)
