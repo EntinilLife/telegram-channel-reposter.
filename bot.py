@@ -169,7 +169,11 @@ async def handle_private_message(message):
     if user_id is None:
         return
 
-    if command in ("/start", "/help"):
+    if command == "/start":
+        await message.reply_text("Нажимай «Панель» и подключай каналы.")
+        return
+
+    if command == "/help":
         await message.reply_text(
             "Управляй пересылкой через панель приложения в меню бота.\n\n"
             "Я пересылаю публикации нативной пересылкой Telegram, не копируя их.\n"
