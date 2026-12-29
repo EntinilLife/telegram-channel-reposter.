@@ -366,6 +366,14 @@ async def handle_private_message(message):
         if not accepted.get("ok"):
             await message.reply_text("Не удалось сохранить согласие с условиями. Попробуйте ещё раз.")
             return
+        if access.get("can_forward"):
+            if access.get("subscription_cancelled") and access.get("last_payment_charge_id"):
+                await cancel_star_subscription(user_id, access["last_payment_charge_id"], is_canceled=False)
+                await subscription_call("mark_cancelled", user_id=user_id, invoice_payload="false")
+                await message.reply_text("Условия приняты. Автопродление снова включено.")
+            else:
+                await message.reply_text("Условия приняты. Ваша подписка уже активна.")
+            return
         invoice_url = await create_subscription_invoice(user_id)
         await message.reply_text(
             f"Условия приняты. Подписка: {SUBSCRIPTION_STARS} ⭐ за 30 дней, до {SUBSCRIPTION_DAILY_LIMIT} пересылок в сутки.",
