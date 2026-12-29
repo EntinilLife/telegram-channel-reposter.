@@ -30,6 +30,8 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 SUPABASE_BOT_SECRET = os.getenv("SUPABASE_BOT_SECRET", "")
 BOOTSTRAP_CODE = os.getenv("BOOTSTRAP_CODE", "")
+ADMIN_IDS = {int(value.strip()) for value in os.getenv("ADMIN_IDS", "").split(",") if value.strip().isdigit()}
+CONFIG_OWNER_ID = int(os.getenv("CONFIG_OWNER_ID", "0") or "0")
 configured = all((TOKEN, WEBHOOK_SECRET, PUBLIC_BASE_URL, SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_BOT_SECRET, BOOTSTRAP_CODE))
 bot = Bot(TOKEN) if TOKEN else None
 http: httpx.AsyncClient | None = None
@@ -90,13 +92,27 @@ def verify_telegram_init_data(init_data: str) -> dict:
 async def miniapp_user(request: Request) -> int:
     user = verify_telegram_init_data(request.headers.get("X-Telegram-Init-Data", ""))
     try:
-        return int(user["id"])
+        user_id = int(user["id"])
+        require_admin(user_id)
+        return user_id
+    except HTTPException:
+        raise
     except (KeyError, TypeError, ValueError):
         raise HTTPException(status_code=401, detail="Не удалось определить Telegram ID.")
 
 
+def require_admin(user_id: int) -> int:
+    if user_id not in ADMIN_IDS:
+        raise HTTPException(status_code=403, detail="Доступ к панели разрешён только администраторам.")
+    owner_id = CONFIG_OWNER_ID or user_id
+    if owner_id <= 0:
+        raise HTTPException(status_code=503, detail="Не настроен CONFIG_OWNER_ID.")
+    return owner_id
+
+
 async def owner_config(user_id: int):
-    result = await db_call("get", user_id=user_id)
+    owner_id = require_admin(user_id)
+    result = await db_call("get", user_id=owner_id)
     if not result.get("ok"):
         if result.get("error") == "not_owner":
             raise HTTPException(status_code=403, detail="Сначала закрепите управление командой /claim в чате с ботом.")
@@ -168,6 +184,9 @@ async def handle_private_message(message):
     user_id = message.from_user.id if message.from_user else None
     if user_id is None:
         return
+    if user_id not in ADMIN_IDS:
+        await message.reply_text("Доступ к боту разрешён только администраторам.")
+        return
 
     if command == "/start":
         await message.reply_text("Нажимай «Панель» и подключай каналы.")
@@ -205,7 +224,7 @@ async def handle_private_message(message):
         return
 
     if command == "/settings":
-        result = await db_call("get", user_id=user_id)
+        result = await db_call("get", user_id=CONFIG_OWNER_ID or user_id)
         if not result.get("ok"):
             await message.reply_text("Нет доступа к настройкам. Сначала выполни /claim КОД.")
             return
@@ -315,7 +334,7 @@ async def api_create_route(request: Request):
     user_id = await miniapp_user(request)
     await owner_config(user_id)
     body = await request.json()
-    result = await db_call("create_route", user_id=user_id, route_name=str(body.get("name", "")))
+    result = await db_call("create_route", user_id=require_admin(user_id), route_name=str(body.get("name", "")))
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "Не удалось создать связку."))
     return {"ok": True, "route": result.get("route")}
@@ -325,7 +344,7 @@ async def api_create_route(request: Request):
 async def api_delete_route(route_id: str, request: Request):
     user_id = await miniapp_user(request)
     await owner_config(user_id)
-    result = await db_call("delete_route", user_id=user_id, route_id=route_id)
+    result = await db_call("delete_route", user_id=require_admin(user_id), route_id=route_id)
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "Не удалось удалить связку."))
     return {"ok": True}
@@ -338,7 +357,7 @@ async def api_set_route_destination(route_id: str, request: Request):
     body = await request.json()
     chat = await resolve_channel(str(body.get("channel", "")))
     await ensure_channel_admin(chat.id, destination=True)
-    result = await db_call("set_route_destination", user_id=user_id, channel_id=chat.id, route_id=route_id)
+    result = await db_call("set_route_destination", user_id=require_admin(user_id), channel_id=chat.id, route_id=route_id)
     if not result.get("ok"):
         errors = {
             "destination_is_source": "Канал назначения не может одновременно быть источником этой связки.",
@@ -355,7 +374,7 @@ async def api_add_route_source(route_id: str, request: Request):
     body = await request.json()
     chat = await resolve_channel(str(body.get("channel", "")))
     await ensure_channel_admin(chat.id)
-    result = await db_call("add_route_source", user_id=user_id, channel_id=chat.id, route_id=route_id)
+    result = await db_call("add_route_source", user_id=require_admin(user_id), channel_id=chat.id, route_id=route_id)
     if not result.get("ok"):
         errors = {
             "source_already_assigned": "Этот источник уже включён в другую связку. Один источник может вести только в один канал назначения.",
@@ -370,7 +389,7 @@ async def api_add_route_source(route_id: str, request: Request):
 async def api_remove_route_source(route_id: str, channel_id: int, request: Request):
     user_id = await miniapp_user(request)
     await owner_config(user_id)
-    result = await db_call("remove_route_source", user_id=user_id, channel_id=channel_id, route_id=route_id)
+    result = await db_call("remove_route_source", user_id=require_admin(user_id), channel_id=channel_id, route_id=route_id)
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "Не удалось удалить источник."))
     return {"ok": True}
