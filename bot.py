@@ -881,7 +881,7 @@ async def telegram_webhook(
         )
         if valid:
             access = await subscription_call("access", user_id=query.from_user.id)
-            valid = bool(access.get("ok") and not access.get("owner_granted"))
+            valid = bool(access.get("ok") and not access.get("owner_granted") and not access.get("can_forward"))
         await bot.answer_pre_checkout_query(
             query.id,
             ok=valid,
