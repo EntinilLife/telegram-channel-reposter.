@@ -19,6 +19,42 @@ body{background:#f5f7fb;color:#172033}main{max-width:620px;padding-top:18px}.top
 @media(max-width:380px){body{padding-left:12px;padding-right:12px}.metric{padding:11px}.metric-value{font-size:20px}.hero{padding:19px 17px}.title{font-size:23px}}
 @media(prefers-color-scheme:dark){body{background:#0b1220}.metric{background:#151f32;border-color:#26334a;box-shadow:none}.metric-label{color:#8e9db8}.metric-value{color:#edf2ff}}
 @media(prefers-color-scheme:dark){html,body{background:#0d1424;color:#edf2ff}body{background:radial-gradient(ellipse at 50% -170px,#1c2b50 0,transparent 58%),#0d1424}.card{background:#151f32;border-color:#26334a;box-shadow:none}.route{background:#111b2d;border-color:#2a3851}.card h2,.route-title,.chname{color:#edf2ff}.hint,.sub{color:#aab8d2}.route-label,.chid,.empty,.foot,.status{color:#8e9db8}input{background:#101a2b;border-color:#2b3a54;color:#edf2ff}input:focus{background:#121f34}.secondary{background:#202d44;color:#dce6fa;border-color:#33425e}.danger{background:#3a202c;color:#ff9da7;border-color:#59303d}.channel,.checkrow{border-color:#29364d}.avatar{background:#263a65;color:#a9c1ff}.pill{background:#1d2d50;color:#aac0ff;border-color:#2b416d}.pill.good{background:#173b31;color:#83dfb7;border-color:#245642}.topstatus{background:#173b31;color:#83dfb7;border-color:#245642}}
+
+/* Premium monochrome theme with restrained gold accents */
+:root{color-scheme:dark;--ink:#f5f5f2;--muted:#a3a39d;--line:#292929;--surface:#111;--soft:#181818;--blue:#e4c45c;--blue2:#c9a83e;--green:#d9bd61}
+html,body{background:#080808!important;color:#f5f5f2!important}
+body{background:radial-gradient(ellipse at 50% -190px,#292416 0,transparent 58%),#080808!important}
+.topstatus{background:#1d1a10!important;color:#e8ca68!important;border:1px solid #55451b!important}
+.mark{background:linear-gradient(145deg,#e8cf78,#a9862f)!important;color:#111!important;box-shadow:0 7px 22px #d4b44a24!important}
+.brandname,.card h2,.route-title,.chname{color:#f5f5f2!important}
+.brandmeta,.metric-label,.hint,.chid,.route-label,.empty,.foot,.status{color:#a3a39d!important}
+.hero{background:linear-gradient(125deg,#101010 0%,#171717 65%,#282316 100%)!important;border:1px solid #343027;box-shadow:0 16px 38px #0009!important}
+.eyebrow,.herofoot{color:#e4c45c!important}
+.title{color:#fff!important}
+.sub{color:#c1c1bb!important}
+.live-dot{background:#e4c45c!important;box-shadow:0 0 0 4px #e4c45c22!important}
+.metric,.card{background:#111!important;border:1px solid #292929!important;box-shadow:0 5px 20px #0005!important}
+.metric-value{color:#f4f1e8!important}
+.route{background:#0d0d0d!important;border:1px solid #303030!important}
+.route-label{color:#d7b94f!important}
+.channel,.checkrow{border-color:#292929!important}
+.avatar{background:#292416!important;color:#e4c45c!important}
+input{background:#0a0a0a!important;color:#f5f5f2!important;border:1px solid #383838!important}
+input::placeholder{color:#777!important}
+input:focus{border-color:#d5b44c!important;box-shadow:0 0 0 3px #d5b44c20!important;background:#111!important}
+button{transition:background .18s,border-color .18s,transform .15s}
+.primary{background:linear-gradient(135deg,#ead17c,#c5a13c)!important;color:#111!important;box-shadow:0 6px 18px #d5b44c20!important}
+.secondary{background:#1b1b1b!important;color:#eee!important;border:1px solid #393939!important}
+.secondary:active{border-color:#c5a13c!important}
+.danger{background:#241516!important;color:#f08d8d!important;border:1px solid #512b2d!important}
+.pill{background:#211d12!important;color:#e4c45c!important;border:1px solid #4a3d1c!important}
+.pill.good{background:#1c1a12!important;color:#e4c45c!important;border-color:#55451b!important}
+.pill.warn{background:#241f12!important;color:#f0d47a!important;border-color:#5a491e!important}
+.status.success{color:#e4c45c!important}
+.status.error{color:#ff8585!important}
+.dot{background:#d9bd61!important}
+.dot.bad{background:#df6c6c!important}
+@media(prefers-color-scheme:light){html,body{background:#080808!important;color:#f5f5f2!important}}
 </style></head>
 <body><main>
 <header class="top"><div class="brand"><div class="mark">↗</div><div><div class="brandname">By Yung Skuff</div><div class="brandmeta">Telegram automation</div></div></div><div class="topstatus">● Личный кабинет</div></header><section class="hero"><div class="eyebrow">КОНТРОЛЬ ПЕРЕСЫЛКИ</div><div class="title">Каналы. Маршруты. Порядок.</div><div class="sub">Управляйте источниками и назначениями в одном месте. Публикации пересылаются средствами Telegram.</div><div class="herofoot"><span class="live-dot"></span> Нативная пересылка включена</div></section>
@@ -31,7 +67,7 @@ body{background:#f5f7fb;color:#172033}main{max-width:620px;padding-top:18px}.top
 <div class="status" id="status"></div><div class="foot">Native Telegram forwarding · Маршруты изолированы друг от друга</div>
 </main>
 <script>
-const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();tg.setHeaderColor?.('secondary_bg_color');tg.setBackgroundColor?.('bg_color')}
+const tg=window.Telegram?.WebApp;if(tg){tg.ready();tg.expand();tg.setHeaderColor?.('#101010');tg.setBackgroundColor?.('#080808')}
 const initData=tg?.initData||'';const $=id=>document.getElementById(id);
 function status(msg,type=''){const el=$('status');el.textContent=msg;el.className='status '+type}
 async function api(url,method='GET',body){const r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-Telegram-Init-Data':initData},body:body===undefined?undefined:JSON.stringify(body)});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.detail||'Не удалось выполнить запрос');return d}
