@@ -151,7 +151,7 @@ async def cancel_star_subscription(user_id: int, charge_id: str):
     return True
 
 
-async def verify_telegram_init_data(init_data: str) -> dict:
+def verify_telegram_init_data(init_data: str) -> dict:
     if not TOKEN or not init_data:
         raise HTTPException(status_code=401, detail="Откройте приложение через Telegram.")
     try:
