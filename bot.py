@@ -832,10 +832,18 @@ async def api_manage_user_subscription(target_id: int, request: Request):
                 expiry = datetime.now(timezone.utc)
             if expiry > datetime.now(timezone.utc):
                 await cancel_star_subscription(target_id, charge_id)
+    days = 30
+    if action == "extend":
+        try:
+            days = int(body.get("days", 30))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Количество дней должно быть числом.")
+        if days < 1 or days > 3650:
+            raise HTTPException(status_code=400, detail="Можно добавить от 1 до 3650 дней.")
     result = await subscription_call(
         "extend_subscription" if action == "extend" else "revoke_subscription",
         user_id=user_id,
-        invoice_payload=str(target_id),
+        invoice_payload=f"{target_id}:{days}" if action == "extend" else str(target_id),
     )
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "Не удалось изменить подписку."))
