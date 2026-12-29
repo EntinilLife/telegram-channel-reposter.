@@ -77,6 +77,7 @@ async def subscription_call(
     expires_at: datetime | None = None,
     stars: int | None = None,
     invoice_payload: str | None = None,
+    timeout: float = 15,
 ):
     if http is None:
         raise RuntimeError("Database client is not initialized")
@@ -96,20 +97,20 @@ async def subscription_call(
             "p_stars": stars,
             "p_invoice_payload": invoice_payload,
         },
-        timeout=15,
+        timeout=timeout,
     )
     response.raise_for_status()
     return response.json()
 
 
-async def terms_call(action: str, user_id: int):
+async def terms_call(action: str, user_id: int, timeout: float = 10):
     if http is None:
         raise RuntimeError("Database client is not initialized")
     response = await http.post(
         f"{SUPABASE_URL}/rest/v1/rpc/channel_bot_terms_api",
         headers={"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {SUPABASE_ANON_KEY}", "Content-Type": "application/json"},
         json={"p_secret": SUPABASE_BOT_SECRET, "p_action": action, "p_user_id": user_id},
-        timeout=10,
+        timeout=timeout,
     )
     response.raise_for_status()
     return response.json()
@@ -907,14 +908,18 @@ async def telegram_webhook(
             and query.total_amount == SUBSCRIPTION_STARS
         )
         if valid:
-            access = await subscription_call("access", user_id=query.from_user.id)
-            terms = await terms_call("get", query.from_user.id)
-            valid = bool(
-                access.get("ok")
-                and not access.get("owner_granted")
-                and not access.get("can_forward")
-                and terms.get("accepted")
-            )
+            try:
+                access = await subscription_call("access", user_id=query.from_user.id, timeout=3)
+                terms = await terms_call("get", query.from_user.id, timeout=3)
+                valid = bool(
+                    access.get("ok")
+                    and not access.get("owner_granted")
+                    and not access.get("can_forward")
+                    and terms.get("accepted")
+                )
+            except Exception:
+                log.exception("Pre-checkout validation failed for user %s", query.from_user.id)
+                valid = False
         await bot.answer_pre_checkout_query(
             query.id,
             ok=valid,
