@@ -468,7 +468,13 @@ async def telegram_webhook(
     elif update.channel_post:
         post = update.channel_post
         try:
-            log.info("Received channel post: chat_id=%s message_id=%s", post.chat.id, post.message_id)
+            log.info(
+                "Received channel post: chat_id=%s title=%r message_id=%s protected=%s",
+                post.chat.id,
+                post.chat.title,
+                post.message_id,
+                getattr(post.chat, "has_protected_content", None),
+            )
             settings = await db_call("forward_config")
             if not settings.get("ok"):
                 raise RuntimeError("Could not read channel routes")
@@ -485,6 +491,11 @@ async def telegram_webhook(
                 if not destination:
                     log.warning("Route %s has no destination; source channel %s skipped", matched.get("id"), post.chat.id)
                 else:
+                    destination_chat = await bot.get_chat(int(destination))
+                    log.info(
+                        "Forward attempt: source=%s message=%s destination=%s destination_title=%r",
+                        post.chat.id, post.message_id, destination, destination_chat.title,
+                    )
                     await bot.forward_message(
                         chat_id=int(destination),
                         from_chat_id=post.chat.id,
@@ -494,6 +505,14 @@ async def telegram_webhook(
                         "Native forward completed: route=%s source=%s destination=%s message=%s",
                         matched.get("id"), post.chat.id, destination, post.message_id,
                     )
+        except TelegramError as exc:
+            # Telegram retries webhook deliveries after non-2xx responses.
+            # Telegram API BadRequest errors are permanent for this update, so acknowledge
+            # them after logging instead of retrying the same impossible forward repeatedly.
+            log.exception(
+                "Telegram rejected forwarding source=%s message=%s: %s",
+                post.chat.id, post.message_id, exc,
+            )
         except Exception:
             log.exception("Channel post processing failed for source channel %s", post.chat.id)
             raise HTTPException(status_code=502, detail="Forwarding failed")
