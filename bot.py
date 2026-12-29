@@ -258,10 +258,8 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
-        try:
-            await bot.delete_webhook(drop_pending_updates=False)
-        except TelegramError:
-            log.exception("Could not remove webhook")
+        # Keep the webhook registered across Render restarts/rolling deploys.
+        # An old instance deleting it during shutdown can disable the new instance.
         await bot.shutdown()
         await http.aclose()
         http = None
@@ -414,6 +412,25 @@ async def api_check(request: Request):
     return {"ok": True, "checks": checks}
 
 
+@app.get("/api/telegram-status")
+async def telegram_status(request: Request):
+    user_id = await miniapp_user(request)
+    await owner_config(user_id)
+    if bot is None:
+        raise HTTPException(status_code=503, detail="Telegram bot is not configured")
+    info = await bot.get_webhook_info()
+    return {
+        "ok": True,
+        "url_configured": bool(info.url),
+        "url_matches_service": info.url.rstrip("/") == f"{PUBLIC_BASE_URL}/telegram/webhook",
+        "pending_update_count": info.pending_update_count,
+        "last_error_date": info.last_error_date.isoformat() if info.last_error_date else None,
+        "last_error_message": info.last_error_message,
+        "allowed_updates": info.allowed_updates,
+        "max_connections": info.max_connections,
+    }
+
+
 @app.get("/health")
 async def health():
     return {
@@ -435,6 +452,13 @@ async def telegram_webhook(
         raise HTTPException(status_code=403, detail="Invalid webhook secret")
 
     update = Update.de_json(await request.json(), bot)
+    log.info(
+        "Telegram update received: update_id=%s message=%s channel_post=%s edited_channel_post=%s",
+        update.update_id,
+        bool(update.message),
+        bool(update.channel_post),
+        bool(update.edited_channel_post),
+    )
     if update.message:
         try:
             await handle_private_message(update.message)
