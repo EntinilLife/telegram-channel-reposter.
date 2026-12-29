@@ -225,3 +225,40 @@ $('termsAgree').onchange=()=>{$('subscribeButton').disabled=!$('termsAgree').che
 $('cancelSubscription').onclick=async()=>{if(!confirm('Отключить автоматическое списание? Доступ останется до конца оплаченного периода.'))return;const b=$('cancelSubscription');b.disabled=true;try{await api('/api/subscription/cancel','POST',{});status('Автопродление отключено. Доступ сохранится до окончания периода.','success');await load()}catch(e){status(e.message,'error')}finally{b.disabled=false}};
 $('copyMyId').onclick=async()=>{const value=$('myTelegramId').textContent;if(!value||value==='—')return;try{await navigator.clipboard.writeText(value);status('Telegram ID скопирован.','success')}catch(e){const input=document.createElement('textarea');input.value=value;document.body.append(input);input.select();try{document.execCommand('copy');status('Telegram ID скопирован.','success')}catch(_){status('Не удалось скопировать ID. Выделите его вручную.','error')}input.remove()}};$('adminTab').onclick=()=>{$('usersCard').scrollIntoView({behavior:'smooth',block:'start'})};load();loadUsers();
 </script></body></html>
+
+/* Smooth tactile button press animation — monochrome */
+button{
+  transform:translateY(0) scale(1);
+  transform-origin:center;
+  transition:
+    transform .22s cubic-bezier(.2,.8,.2,1),
+    box-shadow .22s ease,
+    background-color .22s ease,
+    border-color .22s ease,
+    opacity .18s ease;
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+}
+button:active:not(:disabled){
+  transform:translateY(2px) scale(.965);
+  transition-duration:.08s;
+}
+.primary:active:not(:disabled){
+  box-shadow:0 2px 6px #ffffff12!important;
+}
+.secondary:active:not(:disabled),
+.danger:active:not(:disabled){
+  box-shadow:inset 0 2px 5px #0008;
+}
+button:focus-visible{
+  outline:2px solid #d0d0d0;
+  outline-offset:3px;
+}
+button:disabled{
+  transform:none;
+  transition:opacity .18s ease;
+}
+@media(prefers-reduced-motion:reduce){
+  button{transition:none!important}
+  button:active:not(:disabled){transform:none}
+}
