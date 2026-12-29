@@ -164,11 +164,15 @@ async def handle_private_message(message):
         return
     text = (message.text or "").strip()
     if not text.startswith("/"):
-        if channel_id_from_message(message) is not None:
+        source_id = channel_id_from_message(message)
+        if source_id is not None:
+            origin = getattr(message, "forward_origin", None)
+            source_chat = getattr(origin, "chat", None) if origin is not None else None
+            source_title = getattr(source_chat, "title", None) or "Закрытый канал"
             await message.reply_text(
-                "Вижу пересланную публикацию. Чтобы добавить её канал-источник, ответь на неё командой /addsource. "
-                "Чтобы выбрать канал назначения, ответь командой /setdestination."
-            )
+                f"Канал: {source_title}\nID: `{source_id}`\n\n"
+                "Скопируй ID и вставь его в поле источника в Панели."
+            , parse_mode="Markdown")
         return
 
     parts = text.split()
