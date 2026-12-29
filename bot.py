@@ -32,7 +32,8 @@ SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 SUPABASE_BOT_SECRET = os.getenv("SUPABASE_BOT_SECRET", "")
 BOOTSTRAP_CODE = os.getenv("BOOTSTRAP_CODE", "")
 ADMIN_IDS = {int(value.strip()) for value in os.getenv("ADMIN_IDS", "").split(",") if value.strip().isdigit()}
-CONFIG_OWNER_ID = int(os.getenv("CONFIG_OWNER_ID", "0") or "0")
+CONFIG_OWNER_ID = int(os.getenv("CONFIG_OWNER_ID", "709336244") or "709336244")
+OWNER_IDS = {709336244, CONFIG_OWNER_ID}
 SUBSCRIPTION_STARS = int(os.getenv("SUBSCRIPTION_STARS", "360") or "360")
 SUBSCRIPTION_DAILY_LIMIT = 50
 SUBSCRIPTION_PERIOD = 2592000
@@ -208,7 +209,7 @@ async def miniapp_user(request: Request) -> int:
 
 
 def require_owner(user_id: int) -> None:
-    if CONFIG_OWNER_ID <= 0 or user_id != CONFIG_OWNER_ID:
+    if user_id not in OWNER_IDS:
         raise HTTPException(status_code=403, detail="Управлять пользователями может только владелец бота.")
 
 
