@@ -125,6 +125,40 @@ button{font-weight:700!important}
 input{font-weight:500!important}
 .pill{font-weight:700!important}
 
+
+/* Strict black-and-white monochrome theme */
+:root{color-scheme:dark;--ink:#f5f5f5;--muted:#a3a3a3;--line:#303030;--surface:#111;--soft:#1a1a1a;--blue:#fff;--blue2:#d4d4d4;--green:#d4d4d4;--red:#bdbdbd}
+html,body{background:#000!important;color:#f5f5f5!important}
+body{background:radial-gradient(ellipse at 50% -180px,#202020 0,transparent 58%),#000!important}
+.topstatus,.pill,.pill.good,.pill.warn{background:#1b1b1b!important;color:#e5e5e5!important;border:1px solid #444!important}
+.mark{background:linear-gradient(145deg,#f5f5f5,#777)!important;color:#050505!important;box-shadow:0 7px 22px #ffffff18!important}
+.brandname,.card h2,.route-title,.chname{color:#f5f5f5!important}
+.brandmeta,.metric-label,.hint,.chid,.route-label,.empty,.foot,.status{color:#a3a3a3!important}
+.hero{background:linear-gradient(135deg,#090909 0%,#191919 58%,#303030 100%)!important;border:1px solid #383838!important;border-radius:22px!important;box-shadow:0 16px 36px #000!important}
+.hero:after{border-color:#ffffff20!important;box-shadow:0 0 0 25px #ffffff08,0 0 0 52px #ffffff05!important}
+.eyebrow,.herofoot{color:#e5e5e5!important}
+.title{color:#fff!important}
+.sub{color:#c4c4c4!important}
+.live-dot,.dot{background:#d9d9d9!important;box-shadow:0 0 0 4px #ffffff18!important}
+.metric,.card{background:#111!important;border:1px solid #303030!important;box-shadow:0 5px 20px #000!important}
+.metric-value{color:#fff!important}
+.route{background:#0b0b0b!important;border:1px solid #333!important}
+.route-label{color:#bdbdbd!important}
+.channel,.checkrow{border-color:#303030!important}
+.avatar{background:#292929!important;color:#f0f0f0!important}
+input{background:#090909!important;color:#f5f5f5!important;border:1px solid #444!important}
+input::placeholder{color:#858585!important}
+input:focus{border-color:#d0d0d0!important;box-shadow:0 0 0 3px #ffffff18!important;background:#151515!important}
+.primary{background:linear-gradient(110deg,#f0f0f0,#bdbdbd)!important;color:#080808!important;border:1px solid #fff!important;box-shadow:0 7px 17px #ffffff15!important}
+.secondary{background:#202020!important;color:#f0f0f0!important;border:1px solid #444!important}
+.secondary:active{border-color:#aaa!important}
+.danger{background:#242424!important;color:#eee!important;border:1px solid #555!important}
+.status.success,.status.error{color:#d0d0d0!important}
+.dot.bad{background:#888!important}
+.terms-row{color:#bdbdbd!important}
+.terms-row input{accent-color:#ddd!important}
+@media(prefers-color-scheme:light){html,body{background:#000!important;color:#f5f5f5!important}body{background:radial-gradient(ellipse at 50% -180px,#202020 0,transparent 58%),#000!important}}
+
 </style></head>
 <body><main>
 <header class="top"><div class="brand"><div class="mark">↗</div><div><div class="brandname">By Yung Skuff</div><div class="brandmeta">Telegram automation</div></div></div><div class="topstatus">● Личный кабинет</div></header><section class="card" id="myIdCard" style="display:none;margin-top:0"><div class="cardhead"><h2>Ваш Telegram ID</h2><span class="pill good">Ваш аккаунт</span></div><div class="inline"><div id="myTelegramId" style="font-size:19px;font-weight:800;letter-spacing:.4px;font-variant-numeric:tabular-nums;flex:1;min-width:0">—</div><button class="secondary" id="copyMyId" type="button">Копировать</button></div><div class="hint" style="margin-bottom:0">Этот ID можно отправить администратору для подключения к панели.</div></section><nav id="adminNav" style="display:none;margin:0 0 12px"><button class="secondary" id="adminTab" style="width:100%">⚙ Администрирование</button></nav><section class="hero"><div class="eyebrow">КОНТРОЛЬ ПЕРЕСЫЛКИ</div><div class="title">Каналы. Маршруты. Порядок.</div><div class="sub">Управляйте источниками и назначениями в одном месте. Публикации пересылаются средствами Telegram.</div><div class="herofoot"><span class="live-dot"></span> Нативная пересылка включена</div></section>
