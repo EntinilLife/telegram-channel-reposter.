@@ -767,6 +767,16 @@ async def api_add_user(request: Request):
         target_id = int(body.get("user_id"))
     except (TypeError, ValueError):
         raise HTTPException(status_code=400, detail="Укажите числовой Telegram ID.")
+    prior_access = await subscription_call("access", user_id=target_id)
+    if (
+        prior_access.get("ok")
+        and not prior_access.get("owner_granted")
+        and prior_access.get("can_forward")
+        and not prior_access.get("subscription_cancelled")
+        and prior_access.get("last_payment_charge_id")
+    ):
+        await cancel_star_subscription(target_id, prior_access["last_payment_charge_id"])
+        await subscription_call("mark_cancelled", user_id=target_id)
     result = await db_call("add_user", user_id=user_id, channel_id=target_id)
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "Не удалось добавить пользователя."))
