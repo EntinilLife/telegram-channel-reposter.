@@ -475,7 +475,7 @@ async def api_delete_user(target_id: int, request: Request):
 @app.get("/api/telegram-status")
 async def telegram_status(request: Request):
     user_id = await miniapp_user(request)
-    await user_config(user_id)
+    require_owner(user_id)
     if bot is None:
         raise HTTPException(status_code=503, detail="Telegram bot is not configured")
     info = await bot.get_webhook_info()
