@@ -35,7 +35,13 @@ bot = Bot(TOKEN) if TOKEN else None
 http: httpx.AsyncClient | None = None
 
 
-async def db_call(action: str, user_id: int | None = None, channel_id: int | None = None):
+async def db_call(
+    action: str,
+    user_id: int | None = None,
+    channel_id: int | None = None,
+    route_id: str | None = None,
+    route_name: str | None = None,
+):
     if http is None:
         raise RuntimeError("Database client is not initialized")
     response = await http.post(
@@ -50,6 +56,8 @@ async def db_call(action: str, user_id: int | None = None, channel_id: int | Non
             "p_action": action,
             "p_user_id": user_id,
             "p_channel_id": channel_id,
+            "p_route_id": route_id,
+            "p_route_name": route_name,
         },
         timeout=15,
     )
@@ -186,30 +194,10 @@ async def handle_private_message(message):
         return
 
     if command in ("/addsource", "/removesource", "/setdestination"):
-        channel_id = parse_channel_id(message, parts)
-        if channel_id is None:
-            await message.reply_text(
-                "Перешли публикацию из канала и ответь на неё этой командой "
-                "или укажи числовой ID: /" + command[1:] + " -1001234567890"
-            )
-            return
-        action = {
-            "/addsource": "add_source",
-            "/removesource": "remove_source",
-            "/setdestination": "set_destination",
-        }[command]
-        result = await db_call(action, user_id=user_id, channel_id=channel_id)
-        if result.get("ok"):
-            reply = {
-                "/addsource": f"Канал {channel_id} добавлен в источники.",
-                "/removesource": f"Канал {channel_id} удалён из источников.",
-                "/setdestination": f"Канал назначения установлен: {channel_id}.",
-            }[command]
-            await message.reply_text(reply)
-        else:
-            error = result.get("error")
-            reply = "Сначала закрепи управление командой /claim КОД." if error == "not_owner" else "Не удалось изменить настройки: " + str(error)
-            await message.reply_text(reply)
+        await message.reply_text(
+            "Настройка отдельных связок теперь находится в панели приложения. "
+            "Открой меню бота → «Панель» и создай связку каналов."
+        )
         return
 
     if command == "/settings":
@@ -217,10 +205,19 @@ async def handle_private_message(message):
         if not result.get("ok"):
             await message.reply_text("Нет доступа к настройкам. Сначала выполни /claim КОД.")
             return
-        destination = result.get("destination_channel_id") or "не выбран"
-        sources = result.get("source_channel_ids") or []
-        source_text = "\n".join(f"• {item}" for item in sources) if sources else "пока нет"
-        await message.reply_text(f"Канал назначения: {destination}\n\nКаналы-источники:\n{source_text}")
+        routes = result.get("routes") or []
+        if not routes:
+            await message.reply_text("Связок пока нет. Создай их в панели приложения.")
+            return
+        lines = []
+        for route in routes:
+            destination = route.get("destination_channel_id") or "не выбран"
+            sources = route.get("source_channel_ids") or []
+            lines.append(
+                f"{route.get('name')}:\nНазначение: {destination}\nИсточники: "
+                + (", ".join(str(item) for item in sources) if sources else "не добавлены")
+            )
+        await message.reply_text("\n\n".join(lines))
         return
 
     await message.reply_text("Открой панель управления в меню бота или напиши /help.")
@@ -284,53 +281,97 @@ async def mini_app():
 async def api_config(request: Request):
     user_id = await miniapp_user(request)
     result = await owner_config(user_id)
-    destination_id = result.get("destination_channel_id")
-    sources = result.get("source_channel_ids") or []
+
     async def describe(channel_id):
+        if not channel_id:
+            return None
         try:
             chat = await bot.get_chat(int(channel_id))
             return {"id": int(channel_id), "title": chat.title or str(channel_id), "username": chat.username}
         except TelegramError:
             return {"id": int(channel_id), "title": str(channel_id), "username": None}
-    destination = await describe(destination_id) if destination_id else None
-    source_items = [await describe(item) for item in sources]
-    return {"ok": True, "destination": destination, "sources": source_items}
+
+    routes = []
+    for route in result.get("routes") or []:
+        destination = await describe(route.get("destination_channel_id"))
+        sources = []
+        for channel_id in route.get("source_channel_ids") or []:
+            item = await describe(channel_id)
+            if item:
+                sources.append(item)
+        routes.append({
+            "id": route["id"],
+            "name": route.get("name") or "Связка",
+            "destination": destination,
+            "sources": sources,
+        })
+    return {"ok": True, "routes": routes}
 
 
-@app.post("/api/sources")
-async def api_add_source(request: Request):
+@app.post("/api/routes")
+async def api_create_route(request: Request):
     user_id = await miniapp_user(request)
     await owner_config(user_id)
     body = await request.json()
-    chat = await resolve_channel(str(body.get("channel", "")))
-    await ensure_channel_admin(chat.id)
-    result = await db_call("add_source", user_id=user_id, channel_id=chat.id)
+    result = await db_call("create_route", user_id=user_id, route_name=str(body.get("name", "")))
     if not result.get("ok"):
-        raise HTTPException(status_code=400, detail=result.get("error", "Не удалось добавить канал."))
-    return {"ok": True, "channel": {"id": chat.id, "title": chat.title or str(chat.id), "username": chat.username}}
+        raise HTTPException(status_code=400, detail=result.get("error", "Не удалось создать связку."))
+    return {"ok": True, "route": result.get("route")}
 
 
-@app.delete("/api/sources/{channel_id}")
-async def api_remove_source(channel_id: int, request: Request):
+@app.delete("/api/routes/{route_id}")
+async def api_delete_route(route_id: str, request: Request):
     user_id = await miniapp_user(request)
     await owner_config(user_id)
-    result = await db_call("remove_source", user_id=user_id, channel_id=channel_id)
+    result = await db_call("delete_route", user_id=user_id, route_id=route_id)
     if not result.get("ok"):
-        raise HTTPException(status_code=400, detail=result.get("error", "Не удалось удалить канал."))
+        raise HTTPException(status_code=400, detail=result.get("error", "Не удалось удалить связку."))
     return {"ok": True}
 
 
-@app.put("/api/destination")
-async def api_set_destination(request: Request):
+@app.put("/api/routes/{route_id}/destination")
+async def api_set_route_destination(route_id: str, request: Request):
     user_id = await miniapp_user(request)
     await owner_config(user_id)
     body = await request.json()
     chat = await resolve_channel(str(body.get("channel", "")))
     await ensure_channel_admin(chat.id, destination=True)
-    result = await db_call("set_destination", user_id=user_id, channel_id=chat.id)
+    result = await db_call("set_route_destination", user_id=user_id, channel_id=chat.id, route_id=route_id)
     if not result.get("ok"):
-        raise HTTPException(status_code=400, detail=result.get("error", "Не удалось выбрать канал."))
+        errors = {
+            "destination_is_source": "Канал назначения не может одновременно быть источником этой связки.",
+            "route_not_found": "Связка не найдена.",
+        }
+        raise HTTPException(status_code=400, detail=errors.get(result.get("error"), result.get("error", "Не удалось сохранить канал.")))
     return {"ok": True, "destination": {"id": chat.id, "title": chat.title or str(chat.id), "username": chat.username}}
+
+
+@app.post("/api/routes/{route_id}/sources")
+async def api_add_route_source(route_id: str, request: Request):
+    user_id = await miniapp_user(request)
+    await owner_config(user_id)
+    body = await request.json()
+    chat = await resolve_channel(str(body.get("channel", "")))
+    await ensure_channel_admin(chat.id)
+    result = await db_call("add_route_source", user_id=user_id, channel_id=chat.id, route_id=route_id)
+    if not result.get("ok"):
+        errors = {
+            "source_already_assigned": "Этот источник уже включён в другую связку. Один источник может вести только в один канал назначения.",
+            "destination_is_source": "Канал назначения нельзя добавить как источник.",
+            "route_not_found": "Связка не найдена.",
+        }
+        raise HTTPException(status_code=400, detail=errors.get(result.get("error"), result.get("error", "Не удалось добавить источник.")))
+    return {"ok": True, "channel": {"id": chat.id, "title": chat.title or str(chat.id), "username": chat.username}}
+
+
+@app.delete("/api/routes/{route_id}/sources/{channel_id}")
+async def api_remove_route_source(route_id: str, channel_id: int, request: Request):
+    user_id = await miniapp_user(request)
+    await owner_config(user_id)
+    result = await db_call("remove_route_source", user_id=user_id, channel_id=channel_id, route_id=route_id)
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error", "Не удалось удалить источник."))
+    return {"ok": True}
 
 
 @app.get("/api/check")
@@ -338,23 +379,34 @@ async def api_check(request: Request):
     user_id = await miniapp_user(request)
     result = await owner_config(user_id)
     checks = []
-    destination = result.get("destination_channel_id")
-    sources = result.get("source_channel_ids") or []
-    for channel_id, is_destination in [(item, False) for item in sources] + ([(destination, True)] if destination else []):
-        try:
-            chat = await bot.get_chat(int(channel_id))
-            member = await bot.get_chat_member(chat_id=int(channel_id), user_id=bot.id)
-            admin = member.status in ("administrator", "creator")
-            can_post = member.status == "creator" or bool(getattr(member, "can_post_messages", False))
-            checks.append({
-                "id": int(channel_id),
-                "title": chat.title or str(channel_id),
-                "ok": admin and (can_post if is_destination else True),
-                "role": "назначение" if is_destination else "источник",
-                "detail": "Права в порядке" if admin and (can_post if is_destination else True) else ("Нет права публикации" if is_destination and admin else "Бот должен быть администратором"),
-            })
-        except TelegramError:
-            checks.append({"id": int(channel_id), "title": str(channel_id), "ok": False, "role": "назначение" if is_destination else "источник", "detail": "Канал недоступен для бота"})
+    for route in result.get("routes") or []:
+        route_name = route.get("name") or "Связка"
+        destination = route.get("destination_channel_id")
+        sources = route.get("source_channel_ids") or []
+        items = [(item, False) for item in sources]
+        if destination:
+            items.append((destination, True))
+        for channel_id, is_destination in items:
+            try:
+                chat = await bot.get_chat(int(channel_id))
+                member = await bot.get_chat_member(chat_id=int(channel_id), user_id=bot.id)
+                admin = member.status in ("administrator", "creator")
+                can_post = member.status == "creator" or bool(getattr(member, "can_post_messages", False))
+                ok = admin and (can_post if is_destination else True)
+                checks.append({
+                    "id": int(channel_id),
+                    "title": chat.title or str(channel_id),
+                    "route": route_name,
+                    "ok": ok,
+                    "role": "назначение" if is_destination else "источник",
+                    "detail": "Права в порядке" if ok else ("Нет права публикации" if is_destination and admin else "Бот должен быть администратором"),
+                })
+            except TelegramError:
+                checks.append({
+                    "id": int(channel_id), "title": str(channel_id), "route": route_name,
+                    "ok": False, "role": "назначение" if is_destination else "источник",
+                    "detail": "Канал недоступен для бота",
+                })
     return {"ok": True, "checks": checks}
 
 
@@ -388,19 +440,33 @@ async def telegram_webhook(
     elif update.channel_post:
         post = update.channel_post
         try:
+            log.info("Received channel post: chat_id=%s message_id=%s", post.chat.id, post.message_id)
             settings = await db_call("forward_config")
             if not settings.get("ok"):
-                raise RuntimeError("Could not read channel settings")
-            source_ids = {int(item) for item in settings.get("source_channel_ids", [])}
-            destination = settings.get("destination_channel_id")
-            if post.chat.id in source_ids and destination:
-                await bot.forward_message(
-                    chat_id=int(destination),
-                    from_chat_id=post.chat.id,
-                    message_id=post.message_id,
-                )
-                log.info("Native forward completed for source channel %s", post.chat.id)
+                raise RuntimeError("Could not read channel routes")
+            matched = None
+            for route in settings.get("routes") or []:
+                source_ids = {int(item) for item in route.get("source_channel_ids") or []}
+                if post.chat.id in source_ids:
+                    matched = route
+                    break
+            if matched is None:
+                log.info("No forwarding route configured for source channel %s", post.chat.id)
+            else:
+                destination = matched.get("destination_channel_id")
+                if not destination:
+                    log.warning("Route %s has no destination; source channel %s skipped", matched.get("id"), post.chat.id)
+                else:
+                    await bot.forward_message(
+                        chat_id=int(destination),
+                        from_chat_id=post.chat.id,
+                        message_id=post.message_id,
+                    )
+                    log.info(
+                        "Native forward completed: route=%s source=%s destination=%s message=%s",
+                        matched.get("id"), post.chat.id, destination, post.message_id,
+                    )
         except Exception:
-            log.exception("Channel post processing failed")
+            log.exception("Channel post processing failed for source channel %s", post.chat.id)
             raise HTTPException(status_code=502, detail="Forwarding failed")
     return {"ok": True}
