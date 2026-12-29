@@ -556,7 +556,7 @@ async def api_config(request: Request):
         "terms_accepted": bool((await terms_call("get", user_id)).get("accepted")),
     }
     if not access.get("can_forward"):
-        return {"ok": True, "routes": [], "subscription": subscription}
+        return {"ok": True, "user_id": user_id, "routes": [], "subscription": subscription}
     result = await db_call("get", user_id=user_id)
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("error", "Не удалось получить настройки."))
@@ -584,7 +584,7 @@ async def api_config(request: Request):
             "destination": destination,
             "sources": sources,
         })
-    return {"ok": True, "routes": routes, "subscription": subscription}
+    return {"ok": True, "user_id": user_id, "routes": routes, "subscription": subscription}
 
 
 @app.post("/api/subscription/accept-terms")
