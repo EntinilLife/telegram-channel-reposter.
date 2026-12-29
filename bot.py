@@ -536,7 +536,16 @@ async def home():
 @app.get("/app", response_class=HTMLResponse)
 async def mini_app():
     with open("app.html", "r", encoding="utf-8") as file:
-        return HTMLResponse(file.read())
+        html = file.read()
+    # Prevent Telegram WebView and browsers from keeping an outdated Mini App shell.
+    return HTMLResponse(
+        html,
+        headers={
+            "Cache-Control": "no-store, no-cache, must-revalidate, max-age=0",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        },
+    )
 
 
 @app.get("/api/config")
