@@ -529,10 +529,11 @@ async def telegram_webhook(
         post = update.channel_post
         try:
             log.info(
-                "Received channel post: chat_id=%s title=%r message_id=%s protected=%s",
+                "Received channel post: chat_id=%s title=%r message_id=%s media_group_id=%s protected=%s",
                 post.chat.id,
                 post.chat.title,
                 post.message_id,
+                post.media_group_id,
                 getattr(post.chat, "has_protected_content", None),
             )
             settings = await db_call("forward_config")
@@ -556,6 +557,10 @@ async def telegram_webhook(
                             "Forward attempt: source=%s message=%s destination=%s destination_title=%r",
                             post.chat.id, post.message_id, destination, destination_chat.title,
                         )
+                        # Forward exactly this one Telegram message. Album members arrive
+                        # as separate channel_post updates; forwarding them one-by-one keeps
+                        # every photo/video as its own post instead of rebuilding an album.
+                        # Do not replace this with forward_messages or send_media_group.
                         await bot.forward_message(
                             chat_id=int(destination),
                             from_chat_id=post.chat.id,
