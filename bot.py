@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import hmac
 import json
@@ -9,7 +10,7 @@ from contextlib import asynccontextmanager
 from urllib.parse import parse_qsl
 
 import httpx
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import BackgroundTasks, FastAPI, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from telegram import Bot, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, MenuButtonWebApp, Update, WebAppInfo
 from telegram.constants import ChatType
@@ -40,6 +41,10 @@ SUBSCRIPTION_PERIOD = 2592000
 configured = all((TOKEN, WEBHOOK_SECRET, PUBLIC_BASE_URL, SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_BOT_SECRET, BOOTSTRAP_CODE))
 bot = Bot(TOKEN) if TOKEN else None
 http: httpx.AsyncClient | None = None
+
+# One active broadcast per service process; progress is exposed only to the owner.
+broadcast_state: dict = {"job_id": None, "status": "idle", "total": 0, "sent": 0, "failed": 0, "current": 0, "started_at": None, "finished_at": None, "last_error": None}
+broadcast_lock = asyncio.Lock()
 
 
 async def db_call(
@@ -1024,3 +1029,84 @@ async def telegram_webhook(
             log.exception("Channel post processing failed for source channel %s", post.chat.id)
             raise HTTPException(status_code=502, detail="Forwarding failed")
     return {"ok": True}
+
+
+
+async def run_broadcast(job_id: str, message_text: str, recipients: list[int]):
+    """Send an owner-approved plain-text broadcast with conservative rate limiting."""
+    global broadcast_state
+    async with broadcast_lock:
+        if broadcast_state.get("job_id") != job_id:
+            return
+        broadcast_state.update({
+            "status": "running", "total": len(recipients), "sent": 0,
+            "failed": 0, "current": 0, "last_error": None,
+        })
+        for target_id in recipients:
+            try:
+                await bot.send_message(
+                    chat_id=target_id,
+                    text=message_text,
+                    disable_web_page_preview=False,
+                )
+                broadcast_state["sent"] += 1
+            except TelegramError as exc:
+                broadcast_state["failed"] += 1
+                broadcast_state["last_error"] = str(exc)[:300]
+                log.warning("Broadcast delivery failed for Telegram user %s: %s", target_id, exc)
+            except Exception as exc:
+                broadcast_state["failed"] += 1
+                broadcast_state["last_error"] = str(exc)[:300]
+                log.exception("Unexpected broadcast error for Telegram user %s", target_id)
+            finally:
+                broadcast_state["current"] += 1
+            # Stay comfortably below Telegram's approximate private-chat broadcast limit.
+            await asyncio.sleep(0.05)
+        broadcast_state["status"] = "completed"
+        broadcast_state["finished_at"] = datetime.now(timezone.utc).isoformat()
+        log.info(
+            "Broadcast %s completed: sent=%s failed=%s total=%s",
+            job_id, broadcast_state["sent"], broadcast_state["failed"], broadcast_state["total"],
+        )
+
+
+@app.post("/api/broadcast")
+async def api_start_broadcast(request: Request, background_tasks: BackgroundTasks):
+    global broadcast_state
+    user_id = await miniapp_user(request)
+    require_owner(user_id)
+    body = await request.json()
+    message_text = str(body.get("text", "")).strip()
+    if not message_text:
+        raise HTTPException(status_code=400, detail="Введите текст рассылки.")
+    if len(message_text) > 4096:
+        raise HTTPException(status_code=400, detail="Максимальная длина сообщения — 4096 символов.")
+    if broadcast_state.get("status") == "running":
+        raise HTTPException(status_code=409, detail="Рассылка уже выполняется. Дождитесь завершения.")
+    users_result = await subscription_call("list_users", user_id=user_id)
+    if not users_result.get("ok"):
+        raise HTTPException(status_code=400, detail=users_result.get("error", "Не удалось получить список пользователей."))
+    recipients = sorted({
+        int(item["user_id"])
+        for item in (users_result.get("users") or [])
+        if item.get("user_id") is not None and str(item.get("user_id")).isdigit()
+        and int(item["user_id"]) != user_id
+    })
+    if not recipients:
+        raise HTTPException(status_code=400, detail="Пока нет пользователей для рассылки.")
+    job_id = str(int(time.time() * 1000))
+    broadcast_state = {
+        "job_id": job_id, "status": "queued", "total": len(recipients),
+        "sent": 0, "failed": 0, "current": 0,
+        "started_at": datetime.now(timezone.utc).isoformat(),
+        "finished_at": None, "last_error": None,
+    }
+    background_tasks.add_task(run_broadcast, job_id, message_text, recipients)
+    return {"ok": True, "job_id": job_id, "total": len(recipients), "status": "queued"}
+
+
+@app.get("/api/broadcast/status")
+async def api_broadcast_status(request: Request):
+    user_id = await miniapp_user(request)
+    require_owner(user_id)
+    return {"ok": True, **broadcast_state}
